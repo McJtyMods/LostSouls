@@ -13,12 +13,14 @@ import mcjty.lostsouls.varia.Tools;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
@@ -29,11 +31,14 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +51,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.server.ServerLifecycleHooks;
 import org.apache.commons.lang3.StringUtils;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -188,32 +194,66 @@ public class ForgeEventHandlers {
                     maxChunkZ = rootZ + mb.h() - 1;
                 }
 
-                double x = chunkX * 16 + Math.floor(rand.nextDouble() * 16.0) + 0.5;
-                double y = (position.getY() + rand.nextInt(3) - 1);
-                double z = chunkZ * 16 + Math.floor(rand.nextDouble() * 16.0) + 0.5;
-
-                if (world.getBlockState(new BlockPos((int) x, (int) (y - 1), (int) z)).isAir()) {
-                    y--;
+                Boolean waterOverride = settings.getSpawnInWater();
+                boolean inWater = waterOverride != null ? waterOverride : Config.SPAWN_IN_WATER.get();
+                BlockPos candidate = new BlockPos(
+                        chunkX * 16 + (int) (rand.nextDouble() * 16),
+                        position.getY() + rand.nextInt(3) - 1,
+                        chunkZ * 16 + (int) (rand.nextDouble() * 16));
+                BlockPos pos = findSpawnPosition(world, candidate, inWater, Config.SPAWN_ON_BLOCK.get());
+                if (pos == null) {
+                    return;
                 }
-                if (!world.getBlockState(new BlockPos((int) x, (int) y, (int) z)).isAir()) {
-                    y++;
-                }
-                boolean allowSpawn = true;
-                if (Config.SPAWN_ON_BLOCK.get()) {
-                    allowSpawn = !world.getBlockState(new BlockPos((int) x, (int) (y - 1), (int) z)).isAir();
-                }
-                if (allowSpawn && world.getBlockState(new BlockPos((int) x, (int) y, (int) z)).isAir()) {
-                    double distance = Math.sqrt(position.distToCenterSqr((int) x, (int) y, (int) z));
-                    if (distance >= Config.MIN_SPAWN_DISTANCE.get() && distance <= Config.MAX_SPAWN_DISTANCE.get()) {
-                        int totalMobsToSpawn = data.getTotalMobs() - data.getNumberKilled();
-                        spawnMob(rand, settings, world, x, y, z, rootX, rootZ, maxChunkX, maxChunkZ, miny, maxy, totalMobsToSpawn);
-                    }
+                double distance = Math.sqrt(position.distToCenterSqr(pos.getX(), pos.getY(), pos.getZ()));
+                if (distance >= Config.MIN_SPAWN_DISTANCE.get() && distance <= Config.MAX_SPAWN_DISTANCE.get()) {
+                    int totalMobsToSpawn = data.getTotalMobs() - data.getNumberKilled();
+                    spawnMob(rand, settings, world, pos, inWater, rootX, rootZ, maxChunkX, maxChunkZ, miny, maxy, totalMobsToSpawn);
                 }
             }
         }
     }
 
-    private void spawnMob(RandomSource rand, MobSettings settings, ServerLevel world, double x, double y, double z, int chunkX, int chunkZ, int maxChunkX, int maxChunkZ, int minY, int maxY, int totalMobs) {
+    @Nullable
+    private static BlockPos findSpawnPosition(LevelReader world, BlockPos pos, boolean inWater, boolean onBlock) {
+        if (inWater) {
+            // Swimmers stay at the sampled depth, even when there is no floor nearby.
+            if (!world.isWaterAt(pos)) {
+                return null;
+            }
+            BlockPos below = pos.below();
+            if (onBlock && !world.getBlockState(below).isFaceSturdy(world, below, Direction.UP)) {
+                return null;
+            }
+            return pos;
+        }
+
+        if (world.isEmptyBlock(pos.below())) {
+            pos = pos.below();
+        }
+        if (!world.isEmptyBlock(pos)) {
+            pos = pos.above();
+        }
+        if (!world.isEmptyBlock(pos) || (onBlock && world.isEmptyBlock(pos.below()))) {
+            return null;
+        }
+        return pos;
+    }
+
+    private static boolean fitsInWater(BlockGetter world, AABB bounds) {
+        // Exclude blocks that only touch the outside of the mob's hitbox.
+        AABB inside = bounds.deflate(1.0E-7);
+        return BlockPos.betweenClosedStream(inside).allMatch(pos -> {
+            FluidState fluid = world.getFluidState(pos);
+            double requiredDepth = Math.min(1.0, inside.maxY - pos.getY());
+            return fluid.is(FluidTags.WATER) && fluid.getHeight(world, pos) >= requiredDepth;
+        });
+    }
+
+    private void spawnMob(RandomSource rand, MobSettings settings, ServerLevel world, BlockPos pos, boolean inWater,
+                          int chunkX, int chunkZ, int maxChunkX, int maxChunkZ, int minY, int maxY, int totalMobs) {
+        double x = pos.getX() + 0.5;
+        double y = pos.getY();
+        double z = pos.getZ() + 0.5;
         ResourceLocation mob = Tools.getRandomFromList(rand, settings.getMobs());
         EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(mob);
         if (type == null) {
@@ -243,7 +283,10 @@ public class ForgeEventHandlers {
             entity.setPos(x, y, z);
             entity.setXRot(rand.nextFloat() * 360.0F);
             if (entity instanceof Mob mobEntity) {
-                if (!Config.CHECK_VALID_SPAWN.get() || (mobEntity.checkSpawnObstruction(world))) {
+                if (inWater && (!world.noCollision(mobEntity) || !fitsInWater(world, mobEntity.getBoundingBox()))) {
+                    return;
+                }
+                if (!Config.CHECK_VALID_SPAWN.get() || mobEntity.checkSpawnObstruction(world)) {
                     boostEntity(settings, world, (LivingEntity) entity);
 
                     entity.addTag("_ls_/" + world.dimension().location() + "/" + chunkX + "/" + chunkZ);

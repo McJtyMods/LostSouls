@@ -59,7 +59,8 @@ public class MobSettings {
                     DOUBLE_RANGE_CODEC.optionalFieldOf("damagebonus").forGetter(l -> Optional.ofNullable(l.damageBonus)),
                     INT_RANGE_CODEC.optionalFieldOf("mobamounts").forGetter(l -> Optional.ofNullable(l.mobAmounts)),
                     Codec.DOUBLE.optionalFieldOf("hauntedchance").forGetter(l -> Optional.ofNullable(l.hauntedChance)),
-                    Codec.intRange(1, 10000).optionalFieldOf("spawnmaxinbuilding").forGetter(l -> Optional.ofNullable(l.spawnMaxInBuilding))
+                    Codec.intRange(1, 10000).optionalFieldOf("spawnmaxinbuilding").forGetter(l -> Optional.ofNullable(l.spawnMaxInBuilding)),
+                    Codec.BOOL.optionalFieldOf("spawninwater").forGetter(l -> Optional.ofNullable(l.spawnInWater))
             ).apply(instance, MobSettings::new));
 
     private final Set<ResourceLocation> buildings;
@@ -77,6 +78,7 @@ public class MobSettings {
     private final Range<Integer> mobAmounts;
     private final Double hauntedChance;
     private final Integer spawnMaxInBuilding;
+    private final Boolean spawnInWater;
 
     public MobSettings(
             List<ResourceLocation> buildings,
@@ -86,6 +88,18 @@ public class MobSettings {
             Optional<List<Effect>> effects, Optional<Range<Double>> healthBonus,
             Optional<Range<Double>> damageBonus, Optional<Range<Integer>> mobAmounts, Optional<Double> hauntedChance,
             Optional<Integer> spawnMaxInBuilding) {
+        this(buildings, multiBuildings, mobs, weapons, helmets, chestplates, leggings, boots, effects,
+                healthBonus, damageBonus, mobAmounts, hauntedChance, spawnMaxInBuilding, Optional.empty());
+    }
+
+    public MobSettings(
+            List<ResourceLocation> buildings,
+            List<ResourceLocation> multiBuildings,
+            Optional<List<RL>> mobs, Optional<List<RL>> weapons, Optional<List<RL>> helmets,
+            Optional<List<RL>> chestplates, Optional<List<RL>> leggings, Optional<List<RL>> boots,
+            Optional<List<Effect>> effects, Optional<Range<Double>> healthBonus,
+            Optional<Range<Double>> damageBonus, Optional<Range<Integer>> mobAmounts, Optional<Double> hauntedChance,
+            Optional<Integer> spawnMaxInBuilding, Optional<Boolean> spawnInWater) {
         this.buildings = new HashSet<>(buildings);
         this.multiBuildings = new HashSet<>(multiBuildings);
         this.mobs = mobs.orElse(null);
@@ -100,6 +114,7 @@ public class MobSettings {
         this.mobAmounts = mobAmounts.orElse(null);
         this.hauntedChance = hauntedChance.orElse(null);
         this.spawnMaxInBuilding = spawnMaxInBuilding.orElse(null);
+        this.spawnInWater = spawnInWater.orElse(null);
     }
 
     @Nonnull
@@ -172,6 +187,11 @@ public class MobSettings {
         return spawnMaxInBuilding;
     }
 
+    @Nullable
+    public Boolean getSpawnInWater() {
+        return spawnInWater;
+    }
+
     public static MobSettings merge(MobSettings base, MobSettings override) {
         return new MobSettings(
                 new ArrayList<>(override.buildings),        // The base doesn't have buildings so we always take from the override
@@ -187,7 +207,8 @@ public class MobSettings {
                 Optional.of(override.damageBonus == null ? base.damageBonus : override.damageBonus),
                 Optional.of(override.mobAmounts == null ? base.mobAmounts : override.mobAmounts),
                 Optional.ofNullable(override.hauntedChance == null ? base.hauntedChance : override.hauntedChance),
-                Optional.ofNullable(override.spawnMaxInBuilding == null ? base.spawnMaxInBuilding : override.spawnMaxInBuilding)
+                Optional.ofNullable(override.spawnMaxInBuilding == null ? base.spawnMaxInBuilding : override.spawnMaxInBuilding),
+                Optional.ofNullable(override.spawnInWater == null ? base.spawnInWater : override.spawnInWater)
         );
     }
 }
