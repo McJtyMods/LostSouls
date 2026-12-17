@@ -51,6 +51,7 @@ public class Config {
     public static ModConfigSpec.DoubleValue MIN_DAMAGE_BONUS;// = 2f;
     public static ModConfigSpec.DoubleValue MAX_DAMAGE_BONUS;// = 5f;
     public static ModConfigSpec.BooleanValue CHECK_VALID_SPAWN;// = false;
+    public static ModConfigSpec.BooleanValue SPAWN_IN_WATER;
     public static ModConfigSpec.BooleanValue SPAWN_ON_BLOCK;// = false;
     public static ModConfigSpec.BooleanValue LOCK_CHESTS_UNTIL_CLEARED;// = true;
     public static ModConfigSpec.BooleanValue LOCK_ONLY_CHESTS;// = true;
@@ -199,10 +200,14 @@ public class Config {
                 .defineInRange("sphereMaxMobs", 50, 1, 10000);
 
         CHECK_VALID_SPAWN = SERVER_BUILDER
-                .comment("If this is true then mobs will only spawn if the light level is low enough. Otherwise they spawn regardless of light level")
+                .comment("Also apply the mob's own spawn obstruction check. Some mobs reject water.")
                 .define("checkValidSpawn", false);
+        SPAWN_IN_WATER = SERVER_BUILDER
+                .comment("Spawn Lost Souls only in water. Choose aquatic mobs in the mobs list.",
+                        "A building data pack can override this with spawninwater.")
+                .define("spawnInWater", false);
         SPAWN_ON_BLOCK = SERVER_BUILDER
-                .comment("If this is true then mobs will only spawn on blocks but not on air")
+                .comment("Require a block below the spawn position. Underwater, the block must have a sturdy top face.")
                 .define("spawnOnBlock", false);
         ANNOUNCE_CLEARED = SERVER_BUILDER
                 .comment("If this is true then the player will be notified when a building is cleared")

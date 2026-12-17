@@ -1,3 +1,7 @@
+1.21-5.0.2:
+- Haunted buildings can now spawn aquatic mobs underwater. Enable spawnInWater in the server config or set spawninwater for individual buildings and multibuildings in a data pack.
+- Fixed spawn checks using the neighboring block at negative coordinates.
+
 1.21-5.0.1:
 - TqLxQuanZ found a problem with single-chunk buildings in chunk mode. This is now fixed and was actually also broken for multi-chunk
 
